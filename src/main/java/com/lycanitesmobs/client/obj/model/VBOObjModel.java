@@ -183,9 +183,16 @@ public class VBOObjModel extends ObjModel {
                 cmd.setAlphaCutoff(0.01F);
             }
 
-            // Defer only cutout/opaque-ish creature draws. Translucent/additive/subtractive
-            // layers rely on submission order for stable self-overlap, which mobs like
-            // Nymph expose immediately through their paper-thin wing and hair planes.
+            // Defer every creature draw, not only cutout. The cutout body is
+            // deferred to AFTER_ENTITIES, so a non-deferred additive/glow layer
+            // (e.g. Amalgalich fire) would flush in CreatureRenderer before the
+            // body exists, write depth, and then be overpainted by the deferred
+            // body at equal depth (LEQUAL) -- the layer becomes invisible with
+            // shaders off, while the Iris path draws sequentially and shows it.
+            // Deferred batches keep submission order within a render type and
+            // flush cutout before translucent/additive types (LinkedHashMap
+            // insertion order: body first, layers after), so self-overlap order
+            // is preserved.
             // Never defer GUI/HUD previews (ToroHealth mini-model, JEI, inventory):
             // deferred batches flush at the world AFTER_ENTITIES stage, which a
             // HUD preview never reaches in the same pass, so the preview would
@@ -193,7 +200,7 @@ public class VBOObjModel extends ObjModel {
             // projection (m33 == 1); world/shadow rendering is perspective
             // (m33 == 0). Non-deferred draws flush in CreatureRenderer while
             // the preview pose is still active.
-            boolean shouldDefer = deferFlush && renderType == CustomRenderStates.OBJ_CUTOUT
+            boolean shouldDefer = deferFlush
                     && Math.abs(RenderSystem.getProjectionMatrix().m33()) < 0.5F;
 
             if (shouldDefer) {
